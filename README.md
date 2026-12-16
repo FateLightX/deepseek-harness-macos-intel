@@ -9,7 +9,7 @@
 
 每天 22:00（UTC+8）先跑一个约 10 秒的 Linux 检查，**只有上游发了新 release 才编译**。
 
-1. 取上游最新的 `dsh-v*` Release（不区分 rc / dev / alpha，只取最新）
+1. 取上游最新的 `dsh-v*` Release（按发布时间，不区分 rc / dev / alpha，只取最新）
 2. 由 tag 推出桌面版版本：`dsh-v0.2.1-rc.2` → `0.2.1-rc.2`
 3. 查本仓库是否已有 Release `desktop-macos-x64-0.2.1-rc.2`
    - **有** → 跳过，不占用 macOS runner
@@ -27,7 +27,7 @@ GitHub 的 cron 用 UTC，`0 14 * * *` 即 UTC+8 的 22:00。定时任务为尽�
 GitHub 会自动暂停定时任务。
 
 **手动执行**：Actions → **Build Desktop · macOS 26 Intel (x64)** → Run workflow。
-`release_tag` 留空取最新 release；填 `dsh-v0.2.1-rc.1` 可补构建指定版本。
+无参数，始终自动识别上游最新 release（按发布时间取最新的 `dsh-v*`）。
 
 ## 构建内容
 

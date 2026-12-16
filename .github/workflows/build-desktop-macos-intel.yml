@@ -4,11 +4,12 @@
 # repository stores only the workflow and never a copy of the source.
 #
 # A build happens only when upstream publishes a new release. The newest
-# `dsh-v*` release tag names the source to build and the version to publish:
+# `dsh-v*` release is always resolved automatically -- there is no tag input to
+# keep in sync. Its tag names the source to build and the version to publish:
 # `dsh-v0.2.1-rc.2` produces `desktop-macos-x64-0.2.1-rc.2`. That release tag is
 # also the record of what has been built, so "already built" simply means the
 # release exists and deleting it asks for a rebuild. No marker tags, no state
-# files, no version input.
+# files, no inputs.
 #
 # Release stage (rc/dev/alpha) is irrelevant here: whatever upstream publishes
 # most recently is built.
@@ -17,7 +18,7 @@
 # macOS runner. GitHub cron is UTC, so 22:00 in UTC+8 is 14:00 UTC.
 name: Build Desktop · macOS 26 Intel (x64)
 
-run-name: macOS x64 desktop · ${{ inputs.release_tag || 'latest release' }} · run ${{ github.run_number }}
+run-name: macOS x64 desktop · latest release · run ${{ github.run_number }}
 
 on:
   schedule:
@@ -25,12 +26,6 @@ on:
     # best-effort: a busy queue can delay them.
     - cron: '0 14 * * *'
   workflow_dispatch:
-    inputs:
-      release_tag:
-        description: 上游 release tag（如 dsh-v0.2.1-rc.1）；留空则取最新 release
-        type: string
-        required: false
-        default: ''
 
 permissions:
   contents: write
@@ -58,23 +53,18 @@ jobs:
       release_tag: ${{ steps.gate.outputs.release_tag }}
     env:
       GH_TOKEN: ${{ github.token }}
-      REQUESTED: ${{ inputs.release_tag }}
     steps:
       - name: Compare the newest upstream release with this repository
         id: gate
         run: |
           set -euo pipefail
 
-          if [ -n "${REQUESTED// /}" ]; then
-            tag="$REQUESTED"
-            source="requested"
-          else
-            # Newest published `dsh-v*` release. Drafts are excluded, and the
-            # release stage is deliberately not filtered.
-            tag="$(gh release list --repo "$UPSTREAM" --exclude-drafts --limit 50 --json tagName \
-              --jq '[.[] | select(.tagName | startswith("dsh-v"))][0].tagName')"
-            source="newest upstream release"
-          fi
+          # Newest published `dsh-v*` release by publication time. Drafts are
+          # excluded; the release stage (rc/dev/alpha) is deliberately not
+          # filtered, so whatever upstream publishes most recently is built.
+          tag="$(gh release list --repo "$UPSTREAM" --exclude-drafts --limit 100 \
+            --json tagName,publishedAt \
+            --jq '[.[] | select(.tagName | startswith("dsh-v"))] | sort_by(.publishedAt) | reverse | .[0].tagName')"
           test -n "$tag" && test "$tag" != "null" || { echo "::error::no dsh-v* release found upstream"; exit 1; }
 
           gh release view "$tag" --repo "$UPSTREAM" >/dev/null
@@ -101,7 +91,7 @@ jobs:
             echo
             echo "| | |"
             echo "| --- | --- |"
-            echo "| Upstream release | \`$UPSTREAM@$tag\` ($source) |"
+            echo "| Upstream release | \`$UPSTREAM@$tag\` (newest published) |"
             echo "| Desktop version | \`$version\` |"
             echo "| This repository | \`$release_tag\` |"
             echo "| Decision | **$([ "$build" = true ] && echo build || echo skip)** — $note |"
